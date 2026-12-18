@@ -10,7 +10,7 @@ export default function AuditReceipt({ audit }: { audit: Audit }) {
   ) as string[];
 
   return (
-    <section className="border-t border-zinc-800/80 pt-4">
+    <section className="border-t border-zinc-800/80 pt-3.5">
       <SectionLabel>Privacy audit</SectionLabel>
       <dl>
         <Row label="Faces blurred">
@@ -60,7 +60,7 @@ export default function AuditReceipt({ audit }: { audit: Audit }) {
 function Row({ label, children, top = false, last = false }: { label: string; children: React.ReactNode; top?: boolean; last?: boolean }) {
   return (
     <div
-      className={`flex justify-between gap-3 py-2 text-xs ${top ? "items-start" : "items-center"} ${
+      className={`flex justify-between gap-3 py-1.5 text-xs ${top ? "items-start" : "items-center"} ${
         last ? "" : "border-b border-zinc-800/60"
       }`}
     >

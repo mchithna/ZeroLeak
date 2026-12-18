@@ -21,6 +21,7 @@ import {
   type JobResponse,
 } from "./api";
 import { DEFAULT_TOOL_ID, getTool } from "./tools";
+import { imageFromClipboard, loadSample, useAvailableSamples, type SampleDefinition } from "./samples";
 import { useObjectUrl } from "./useObjectUrl";
 import UploadPanel from "./components/UploadPanel";
 import PipelineStatus, { type Phase } from "./components/PipelineStatus";
@@ -54,13 +55,43 @@ export default function App() {
   const [error, setError] = useState<string | null>(null);
   const [showBoxes, setShowBoxes] = useState(false);
   const [downloading, setDownloading] = useState(false);
+  const [toast, setToast] = useState<string | null>(null);
+  const [loadingSample, setLoadingSample] = useState<string | null>(null);
   const cancelPoll = useRef<(() => void) | null>(null);
+  const toastTimer = useRef<number | undefined>(undefined);
 
   const previewUrl = useObjectUrl(mainFile);
   const tool = getTool(toolId);
   const busy = phase === "uploading" || phase === "queued" || phase === "processing";
+  const samples = useAvailableSamples();
 
-  useEffect(() => () => cancelPoll.current?.(), []);
+  useEffect(
+    () => () => {
+      cancelPoll.current?.();
+      window.clearTimeout(toastTimer.current);
+    },
+    [],
+  );
+
+  const showToast = (message: string) => {
+    setToast(message);
+    window.clearTimeout(toastTimer.current);
+    toastTimer.current = window.setTimeout(() => setToast(null), 2200);
+  };
+
+  useEffect(() => {
+    if (tab !== "studio" || busy) return;
+    const onPaste = (e: ClipboardEvent) => {
+      const file = imageFromClipboard(e.clipboardData);
+      if (!file) return;
+      e.preventDefault();
+      setMainFile(file);
+      resetResult();
+      showToast("Image pasted from clipboard");
+    };
+    window.addEventListener("paste", onPaste);
+    return () => window.removeEventListener("paste", onPaste);
+  }, [tab, busy]);
 
   const resetResult = () => {
     cancelPoll.current?.();
@@ -78,6 +109,21 @@ export default function App() {
   const handleMainFile = (f: File | null) => {
     setMainFile(f);
     resetResult();
+  };
+
+  const handleSample = async (sample: SampleDefinition, withVip: boolean) => {
+    setLoadingSample(sample.id);
+    try {
+      const loaded = await loadSample(sample, withVip);
+      handleSelectTool(sample.toolId);
+      setMainFile(loaded.file);
+      if (loaded.vipFile) setVipFile(loaded.vipFile);
+      showToast(`Loaded sample · ${sample.label}`);
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : "Could not load sample");
+    } finally {
+      setLoadingSample(null);
+    }
   };
 
   const handleSubmit = async () => {
@@ -161,7 +207,7 @@ export default function App() {
         </main>
       ) : (
         <div className="grid flex-1 lg:h-[calc(100vh-56px)] lg:grid-cols-[340px_1fr]">
-          <aside className="flex flex-col gap-5 overflow-y-auto border-zinc-800/80 bg-[#111113] p-4 lg:border-r">
+          <aside className="flex flex-col gap-3.5 overflow-y-auto border-zinc-800/80 bg-[#111113] p-4 lg:border-r">
             <UploadPanel
               selectedToolId={toolId}
               onSelectTool={handleSelectTool}
@@ -215,7 +261,7 @@ export default function App() {
               )}
             </div>
 
-            <div className="bg-dot-grid relative flex flex-1 flex-col items-center justify-center gap-4 overflow-hidden p-6">
+            <div className="bg-dot-grid relative flex flex-1 flex-col items-center justify-center gap-3 overflow-hidden px-6 pb-3 pt-6">
               {doneJob && previewUrl ? (
                 <>
                   <CompareSlider originalUrl={previewUrl} job={doneJob} showBoxes={showBoxes} />
@@ -240,7 +286,7 @@ export default function App() {
                     <img
                       src={previewUrl}
                       alt="Original upload preview"
-                      className={`block h-auto max-h-[calc(100vh-200px)] w-auto max-w-full ${busy ? "opacity-70" : ""}`}
+                      className={`block h-auto max-h-[calc(100vh-215px)] w-auto max-w-full ${busy ? "opacity-70" : ""}`}
                     />
                   </div>
                   <p className="inline-flex items-center gap-2 font-mono text-[11px] text-zinc-400" aria-live="polite">
@@ -258,24 +304,56 @@ export default function App() {
                   </p>
                 </div>
               ) : (
-                <DropTarget onFile={handleMainFile} label="Drop an image to inspect and sanitize" className="rounded-2xl">
-                  {(dragging) => (
-                    <div
-                      className={`flex w-[min(28rem,80vw)] flex-col items-center gap-3 rounded-2xl border border-dashed px-8 py-14 text-center transition-colors ${
-                        dragging ? "border-zinc-400 bg-zinc-900/80" : "border-zinc-800 bg-[#0D0D0F]/80 hover:border-zinc-700"
-                      }`}
-                    >
-                      <span className="flex size-11 items-center justify-center rounded-xl border border-zinc-800 bg-zinc-900 text-zinc-300">
-                        <ImagePlus className="size-5" strokeWidth={1.75} aria-hidden />
-                      </span>
-                      <p className="text-sm font-medium text-zinc-100">Drop an image to inspect &amp; sanitize</p>
-                      <p className="font-mono text-[11px] text-zinc-500">Click to browse · JPG, PNG, WebP</p>
+                <div className="flex flex-col items-center gap-4">
+                  <DropTarget onFile={handleMainFile} label="Drop an image to inspect and sanitize" className="rounded-2xl">
+                    {(dragging) => (
+                      <div
+                        className={`flex w-[min(35rem,85vw)] flex-col items-center gap-3 rounded-2xl border border-dashed px-8 pb-6 pt-12 text-center transition-colors ${
+                          dragging ? "border-zinc-400 bg-zinc-900/80" : "border-zinc-800 bg-[#0D0D0F]/80 hover:border-zinc-700"
+                        }`}
+                      >
+                        <span className="flex size-11 items-center justify-center rounded-xl border border-zinc-800 bg-zinc-900 text-zinc-300">
+                          <ImagePlus className="size-5" strokeWidth={1.75} aria-hidden />
+                        </span>
+                        <p className="text-sm font-medium text-zinc-100">Drop an image to inspect &amp; sanitize</p>
+                        <p className="font-mono text-[11px] text-zinc-500">Click, drop, or press Ctrl+V to paste · JPG, PNG, WebP</p>
+                        <p className="mt-7 w-full border-t border-zinc-800/80 pt-4 font-mono text-[11px] text-zinc-500">
+                          Raw source auto-purged from S3 · EXIF/GPS stripped · SHA-256 verified
+                        </p>
+                      </div>
+                    )}
+                  </DropTarget>
+                  {samples.length > 0 && (
+                    <div className="flex flex-wrap items-center justify-center gap-2">
+                      <span className="font-mono text-[11px] text-zinc-500">Try sample:</span>
+                      {samples.map(({ sample, hasVip }) => (
+                        <button
+                          key={sample.id}
+                          type="button"
+                          onClick={() => handleSample(sample, hasVip)}
+                          disabled={loadingSample !== null}
+                          className="inline-flex h-7 items-center gap-1.5 rounded-full border border-zinc-800 bg-zinc-900/80 px-3 font-mono text-[11px] text-zinc-300 transition-colors hover:border-zinc-700 hover:bg-zinc-800 hover:text-zinc-100 focus-visible:outline-2 focus-visible:outline-zinc-400 disabled:opacity-60"
+                        >
+                          {loadingSample === sample.id && <Loader2 className="size-3 animate-spin" aria-hidden />}
+                          {sample.label}
+                        </button>
+                      ))}
                     </div>
                   )}
-                </DropTarget>
+                </div>
               )}
             </div>
           </main>
+        </div>
+      )}
+
+      {toast && (
+        <div
+          role="status"
+          className="fixed bottom-5 right-5 z-50 inline-flex items-center gap-2 rounded-lg border border-zinc-800 bg-[#111113]/95 px-3.5 py-2 text-xs text-zinc-200 shadow-lg shadow-black/40 backdrop-blur"
+        >
+          <span className="size-1.5 rounded-full bg-emerald-400" aria-hidden />
+          {toast}
         </div>
       )}
     </div>

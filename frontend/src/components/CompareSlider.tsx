@@ -67,7 +67,7 @@ export default function CompareSlider({ originalUrl, job, showBoxes }: CompareSl
           onError={handleCleanError}
           alt="Sanitized output"
           draggable={false}
-          className="block h-auto max-h-[calc(100vh-190px)] w-auto max-w-full"
+          className="block h-auto max-h-[calc(100vh-215px)] w-auto max-w-full"
         />
 
         <img

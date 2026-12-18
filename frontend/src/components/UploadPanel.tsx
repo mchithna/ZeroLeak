@@ -1,4 +1,4 @@
-import { ImagePlus, Loader2, Lock, Plus, X } from "lucide-react";
+import { Loader2, Lock, Plus, X } from "lucide-react";
 import { TOOLS } from "../tools";
 import { formatBytes, formatLabel, useObjectUrl } from "../useObjectUrl";
 import DropTarget from "./DropTarget";
@@ -17,7 +17,7 @@ interface UploadPanelProps {
 }
 
 export function SectionLabel({ children }: { children: React.ReactNode }) {
-  return <h2 className="mb-2.5 text-[11px] font-medium uppercase tracking-wider text-zinc-500">{children}</h2>;
+  return <h2 className="mb-2 text-[11px] font-medium uppercase tracking-wider text-zinc-500">{children}</h2>;
 }
 
 export default function UploadPanel({
@@ -51,12 +51,11 @@ export default function UploadPanel({
                 aria-checked={active}
                 disabled={busy}
                 onClick={() => onSelectTool(tool.id)}
-                className={`flex items-center gap-3 rounded-lg border px-3 py-2.5 text-left transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-400 disabled:cursor-not-allowed ${
-                  active
-                    ? "border-zinc-700 border-l-2 border-l-zinc-100 bg-zinc-800/60"
-                    : "border-zinc-800/80 bg-zinc-900/80 hover:border-zinc-700 hover:bg-zinc-900"
+                className={`relative flex items-center gap-3 overflow-hidden rounded-lg border px-3 py-2.5 text-left transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-400 disabled:cursor-not-allowed ${
+                  active ? "border-zinc-700 bg-zinc-800/60" : "border-zinc-800/80 bg-zinc-900/80 hover:border-zinc-700 hover:bg-zinc-900"
                 } ${busy && !active ? "opacity-50" : ""}`}
               >
+                {active && <span className="absolute bottom-2 left-0 top-2 w-[3px] rounded-full bg-zinc-100" aria-hidden />}
                 <span
                   className={`flex size-8 shrink-0 items-center justify-center rounded-md border ${
                     active ? "border-zinc-600 bg-zinc-800 text-zinc-100" : "border-zinc-800 bg-zinc-950/60 text-zinc-400"
@@ -77,33 +76,15 @@ export default function UploadPanel({
       </section>
 
       <section>
-        <SectionLabel>Input media</SectionLabel>
+        {(mainFile || selected.requiresVip) && <SectionLabel>Input media</SectionLabel>}
         <div className="flex flex-col gap-1.5">
-          {mainFile ? (
+          {mainFile && (
             <FileRow
               title={mainFile.name}
               meta={`${formatBytes(mainFile.size)} · ${formatLabel(mainFile)}`}
               preview={mainPreview}
               onClear={busy ? undefined : () => onMainFile(null)}
             />
-          ) : (
-            <DropTarget onFile={onMainFile} disabled={busy} label="Choose an image to sanitize">
-              {(dragging) => (
-                <div
-                  className={`flex items-center gap-3 rounded-lg border border-dashed px-3 py-3 transition-colors ${
-                    dragging ? "border-zinc-400 bg-zinc-800/60" : "border-zinc-700/80 bg-zinc-900/50 hover:border-zinc-600"
-                  }`}
-                >
-                  <span className="flex size-9 shrink-0 items-center justify-center rounded-md border border-zinc-800 bg-zinc-950/60 text-zinc-400">
-                    <ImagePlus className="size-4" strokeWidth={1.75} aria-hidden />
-                  </span>
-                  <span className="min-w-0">
-                    <span className="block text-[13px] text-zinc-200">Click or drop image</span>
-                    <span className="block font-mono text-[11px] text-zinc-500">JPG, PNG, WebP</span>
-                  </span>
-                </div>
-              )}
-            </DropTarget>
           )}
 
           {selected.requiresVip &&
@@ -139,7 +120,7 @@ export default function UploadPanel({
             type="button"
             onClick={onSubmit}
             disabled={!mainFile || busy}
-            className="mt-1.5 inline-flex h-10 items-center justify-center gap-2 rounded-lg bg-zinc-100 px-4 text-[13px] font-medium text-zinc-950 transition-colors hover:bg-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-300 disabled:cursor-not-allowed disabled:bg-zinc-800 disabled:text-zinc-500"
+            className="inline-flex h-10 items-center justify-center gap-2 rounded-lg bg-zinc-100 px-4 text-[13px] font-medium text-zinc-950 transition-colors hover:bg-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-300 disabled:cursor-not-allowed disabled:bg-zinc-800 disabled:text-zinc-500"
           >
             {busy ? (
               <>
