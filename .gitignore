@@ -49,6 +49,7 @@ frontend/dist/
 frontend/.env
 frontend/.env.local
 *.local
+*.tsbuildinfo
 
 # --- Misc ---
 .coverage
