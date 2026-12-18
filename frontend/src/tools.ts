@@ -18,7 +18,7 @@ export const TOOLS: ToolDefinition[] = [
   {
     id: "social-share",
     title: "Social Share",
-    subtitle: "Blur bystander faces and license plates. Optionally keep one VIP face.",
+    subtitle: "Blur bystander faces & license plates",
     icon: Users,
     preset: "social",
     requiresVip: true,
@@ -28,7 +28,7 @@ export const TOOLS: ToolDefinition[] = [
   {
     id: "screenshot-pii",
     title: "Screenshot / Doc PII",
-    subtitle: "Black out emails, phone numbers, card numbers, and API keys.",
+    subtitle: "Black out emails, phones, API keys",
     icon: FileText,
     preset: "pii",
     requiresVip: false,
@@ -38,7 +38,7 @@ export const TOOLS: ToolDefinition[] = [
   {
     id: "safe-publish",
     title: "Safe Publish",
-    subtitle: "Quarantine unsafe content; blur faces on everything that passes.",
+    subtitle: "Filter NSFW & quarantine risks",
     icon: ShieldCheck,
     preset: "moderate",
     requiresVip: false,

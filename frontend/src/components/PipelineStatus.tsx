@@ -1,64 +1,57 @@
-import { Check, Cloud, Cpu, Inbox, Lock, ShieldAlert, X } from "lucide-react";
-import type { JobStatus } from "../api";
+import { Check, X } from "lucide-react";
 
 export type Phase = "idle" | "uploading" | "queued" | "processing" | "done" | "quarantined" | "failed";
 
-interface PipelineStatusProps {
-  phase: Phase;
-  status?: JobStatus;
-}
+type StepState = "pending" | "active" | "complete" | "error";
 
-type StepState = "pending" | "active" | "complete" | "error" | "blocked";
-
-export default function PipelineStatus({ phase }: PipelineStatusProps) {
+export default function PipelineStatus({ phase }: { phase: Phase }) {
   const states = stepStates(phase);
-  const quarantined = phase === "quarantined";
-
-  const steps = [
-    { label: "Private S3 Vault", icon: Lock },
-    { label: "SQS Queue", icon: Inbox },
-    { label: "AWS AI Inspection", icon: Cpu },
-    { label: quarantined ? "Quarantined" : "CloudFront", icon: quarantined ? ShieldAlert : Cloud },
-  ];
+  const labels = ["Vault", "Queue", "AI Inspect", phase === "quarantined" ? "Quarantined" : "Clean"];
 
   return (
-    <ol className="flex items-start" aria-label="Sanitization pipeline">
-      {steps.map((step, i) => {
-        const state = states[i];
-        const Icon = step.icon;
-        return (
-          <li key={step.label} className="flex flex-1 items-start last:flex-none">
-            <div className="flex w-20 flex-col items-center gap-1.5 sm:w-24">
-              <span
-                className={`flex size-9 items-center justify-center rounded-full border transition-colors ${circleClass(state)}`}
-                aria-hidden
-              >
-                {state === "complete" ? (
-                  <Check className="size-4" />
-                ) : state === "error" ? (
-                  <X className="size-4" />
-                ) : (
-                  <Icon className={`size-4 ${state === "active" ? "animate-pulse" : ""}`} />
-                )}
-              </span>
-              <span className={`text-center text-[11px] font-medium leading-tight ${labelClass(state)}`}>
-                {i + 1}. {step.label}
-              </span>
-              <span className="sr-only">{state}</span>
-            </div>
-            {i < steps.length - 1 && (
-              <div className="mt-4 h-px flex-1 bg-slate-800">
-                <div
-                  className={`h-px transition-all duration-500 ${
-                    states[i] === "complete" ? "w-full bg-emerald-500" : "w-0"
-                  }`}
-                />
-              </div>
-            )}
-          </li>
-        );
-      })}
+    <ol className="flex min-w-0 items-center gap-2" aria-label="Sanitization pipeline">
+      {labels.map((label, i) => (
+        <li key={label} className="flex items-center gap-2">
+          <span className="flex items-center gap-1.5">
+            <Indicator state={states[i]} />
+            <span className={`whitespace-nowrap text-xs ${textClass(states[i])}`}>{label}</span>
+            <span className="sr-only">({states[i]})</span>
+          </span>
+          {i < labels.length - 1 && (
+            <span className={`hidden h-px w-5 sm:block ${states[i] === "complete" ? "bg-zinc-500" : "bg-zinc-800"}`} aria-hidden />
+          )}
+        </li>
+      ))}
     </ol>
+  );
+}
+
+function Indicator({ state }: { state: StepState }) {
+  if (state === "complete") {
+    return (
+      <span className="flex size-4 items-center justify-center rounded-full border border-zinc-500 text-zinc-200" aria-hidden>
+        <Check className="size-2.5" strokeWidth={3} />
+      </span>
+    );
+  }
+  if (state === "error") {
+    return (
+      <span className="flex size-4 items-center justify-center rounded-full border border-red-400/70 text-red-400" aria-hidden>
+        <X className="size-2.5" strokeWidth={3} />
+      </span>
+    );
+  }
+  if (state === "active") {
+    return (
+      <span className="flex size-4 items-center justify-center" aria-hidden>
+        <span className="size-2 animate-pulse rounded-full bg-sky-400" />
+      </span>
+    );
+  }
+  return (
+    <span className="flex size-4 items-center justify-center" aria-hidden>
+      <span className="size-1.5 rounded-full bg-zinc-700" />
+    </span>
   );
 }
 
@@ -75,36 +68,15 @@ function stepStates(phase: Phase): StepState[] {
     case "done":
       return ["complete", "complete", "complete", "complete"];
     case "quarantined":
-      return ["complete", "complete", "complete", "blocked"];
+      return ["complete", "complete", "complete", "error"];
     case "failed":
       return ["complete", "complete", "error", "pending"];
   }
 }
 
-function circleClass(state: StepState): string {
-  switch (state) {
-    case "complete":
-      return "border-emerald-500 bg-emerald-500/15 text-emerald-300";
-    case "active":
-      return "border-sky-400 bg-sky-500/15 text-sky-300";
-    case "error":
-    case "blocked":
-      return "border-red-500 bg-red-500/15 text-red-300";
-    default:
-      return "border-slate-700 bg-slate-900 text-slate-500";
-  }
-}
-
-function labelClass(state: StepState): string {
-  switch (state) {
-    case "complete":
-      return "text-emerald-300";
-    case "active":
-      return "text-sky-300";
-    case "error":
-    case "blocked":
-      return "text-red-300";
-    default:
-      return "text-slate-500";
-  }
+function textClass(state: StepState): string {
+  if (state === "complete") return "text-zinc-200";
+  if (state === "active") return "text-sky-300";
+  if (state === "error") return "text-red-400";
+  return "text-zinc-600";
 }

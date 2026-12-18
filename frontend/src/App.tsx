@@ -1,47 +1,64 @@
 import { useEffect, useRef, useState } from "react";
-import { AlertTriangle, Layers, ScanLine, ShieldCheck, type LucideIcon } from "lucide-react";
+import {
+  AlertTriangle,
+  Download,
+  FileJson,
+  ImagePlus,
+  Layers,
+  Loader2,
+  RotateCcw,
+  ScanLine,
+  Shield,
+  type LucideIcon,
+} from "lucide-react";
 import {
   createJob,
+  downloadAuditReceipt,
+  downloadCleanImage,
   pollJob,
   resolveContentType,
   uploadToS3,
   type JobResponse,
 } from "./api";
 import { DEFAULT_TOOL_ID, getTool } from "./tools";
+import { useObjectUrl } from "./useObjectUrl";
 import UploadPanel from "./components/UploadPanel";
 import PipelineStatus, { type Phase } from "./components/PipelineStatus";
 import CompareSlider from "./components/CompareSlider";
 import AuditReceipt from "./components/AuditReceipt";
 import QuarantineAlert from "./components/QuarantineAlert";
 import ArchitectureTab from "./components/ArchitectureTab";
+import DropTarget from "./components/DropTarget";
 
 type Tab = "studio" | "architecture";
 
-const SERVICES = ["S3", "SQS", "Lambda", "Rekognition", "Textract", "Comprehend", "CloudFront"];
+const STAGE_TEXT: Partial<Record<Phase, string>> = {
+  uploading: "Uploading to Private S3 Vault…",
+  queued: "Queued in SQS…",
+  processing: "Running AWS AI Inspection…",
+};
+
+const BUTTON_TEXT: Partial<Record<Phase, string>> = {
+  uploading: "Uploading…",
+  queued: "Queued…",
+  processing: "Inspecting…",
+};
 
 export default function App() {
   const [tab, setTab] = useState<Tab>("studio");
   const [toolId, setToolId] = useState(DEFAULT_TOOL_ID);
   const [mainFile, setMainFile] = useState<File | null>(null);
   const [vipFile, setVipFile] = useState<File | null>(null);
-  const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [phase, setPhase] = useState<Phase>("idle");
   const [job, setJob] = useState<JobResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [showBoxes, setShowBoxes] = useState(false);
+  const [downloading, setDownloading] = useState(false);
   const cancelPoll = useRef<(() => void) | null>(null);
 
+  const previewUrl = useObjectUrl(mainFile);
   const tool = getTool(toolId);
   const busy = phase === "uploading" || phase === "queued" || phase === "processing";
-
-  useEffect(() => {
-    if (!mainFile) {
-      setPreviewUrl(null);
-      return;
-    }
-    const url = URL.createObjectURL(mainFile);
-    setPreviewUrl(url);
-    return () => URL.revokeObjectURL(url);
-  }, [mainFile]);
 
   useEffect(() => () => cancelPoll.current?.(), []);
 
@@ -96,95 +113,176 @@ export default function App() {
     }
   };
 
+  const handleDownload = async () => {
+    if (!job) return;
+    setDownloading(true);
+    try {
+      await downloadCleanImage(job);
+    } finally {
+      setDownloading(false);
+    }
+  };
+
+  const doneJob = phase === "done" ? job : null;
+
   return (
-    <div className="min-h-screen bg-slate-950 text-slate-200">
-      <header className="border-b border-slate-800/80 bg-slate-950/80 backdrop-blur">
-        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-3">
+    <div className="flex min-h-screen flex-col bg-[#09090B] text-zinc-200">
+      <header className="flex h-14 shrink-0 items-center justify-between gap-4 border-b border-zinc-800/80 bg-[#111113] px-5">
+        <div className="flex min-w-0 items-center gap-4">
           <div className="flex items-center gap-2.5">
-            <span className="flex size-9 items-center justify-center rounded-lg bg-emerald-500/15 text-emerald-400">
-              <ShieldCheck className="size-5" aria-hidden />
-            </span>
-            <div>
-              <h1 className="text-base font-bold tracking-tight text-slate-50">ZeroLeak</h1>
-              <p className="text-xs text-slate-400">Zero-Trust Media Sanitization Hub</p>
+            <Shield className="size-5 text-zinc-100" strokeWidth={1.75} aria-hidden />
+            <div className="leading-tight">
+              <h1 className="text-sm font-semibold tracking-tight text-zinc-50">ZeroLeak</h1>
+              <p className="hidden text-[11px] text-zinc-500 sm:block">Zero-Trust Media Sanitization Hub</p>
             </div>
           </div>
-          <div className="hidden items-center gap-1.5 rounded-full border border-slate-800 bg-slate-900/70 px-3 py-1 text-[11px] text-slate-400 md:flex">
-            <span className="size-1.5 rounded-full bg-emerald-400" aria-hidden />
-            <span className="font-medium text-slate-200">ap-south-1</span>
-            {SERVICES.map((s) => (
-              <span key={s}>
-                <span className="text-slate-600"> • </span>
-                {s}
-              </span>
-            ))}
-          </div>
+          <span className="hidden h-6 w-px bg-zinc-800 md:block" aria-hidden />
+          <nav aria-label="Main" className="flex rounded-lg border border-zinc-800 bg-zinc-900 p-1">
+            <NavButton active={tab === "studio"} onClick={() => setTab("studio")} icon={ScanLine}>
+              Sanitize Studio
+            </NavButton>
+            <NavButton active={tab === "architecture"} onClick={() => setTab("architecture")} icon={Layers}>
+              Architecture &amp; API
+            </NavButton>
+          </nav>
         </div>
-        <nav className="mx-auto flex max-w-6xl gap-1 px-4" aria-label="Main">
-          <TabButton active={tab === "studio"} onClick={() => setTab("studio")} icon={ScanLine}>
-            Sanitize Studio
-          </TabButton>
-          <TabButton active={tab === "architecture"} onClick={() => setTab("architecture")} icon={Layers}>
-            Architecture &amp; API
-          </TabButton>
-        </nav>
+        <div className="flex items-center gap-3">
+          <span className="hidden items-center gap-1.5 rounded-full border border-zinc-800 bg-zinc-900 px-2.5 py-1 font-mono text-[11px] text-zinc-300 sm:inline-flex">
+            <span className="size-1.5 rounded-full bg-emerald-400" aria-hidden />
+            ap-south-1
+          </span>
+          <span className="font-mono text-[11px] text-zinc-600">v1.2.0</span>
+        </div>
       </header>
 
-      <main className="mx-auto max-w-6xl px-4 py-5">
-        {tab === "architecture" ? (
+      {tab === "architecture" ? (
+        <main className="bg-dot-grid flex-1">
           <ArchitectureTab />
-        ) : (
-          <div className="grid gap-5 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
-            <div className="flex flex-col gap-4">
-              <UploadPanel
-                selectedToolId={toolId}
-                onSelectTool={handleSelectTool}
-                mainFile={mainFile}
-                onMainFile={handleMainFile}
-                vipFile={vipFile}
-                onVipFile={setVipFile}
-                busy={busy}
-                onSubmit={handleSubmit}
-              />
-              {phase === "done" && job?.audit && <AuditReceipt audit={job.audit} />}
-            </div>
+        </main>
+      ) : (
+        <div className="grid flex-1 lg:h-[calc(100vh-56px)] lg:grid-cols-[340px_1fr]">
+          <aside className="flex flex-col gap-5 overflow-y-auto border-zinc-800/80 bg-[#111113] p-4 lg:border-r">
+            <UploadPanel
+              selectedToolId={toolId}
+              onSelectTool={handleSelectTool}
+              mainFile={mainFile}
+              mainPreview={previewUrl}
+              onMainFile={handleMainFile}
+              vipFile={vipFile}
+              onVipFile={setVipFile}
+              busy={busy}
+              busyLabel={BUTTON_TEXT[phase] ?? "Working…"}
+              onSubmit={handleSubmit}
+            />
+            {(phase === "done" || phase === "quarantined") && job?.audit && <AuditReceipt audit={job.audit} />}
+          </aside>
 
-            <div className="flex flex-col gap-4">
-              <div className="rounded-xl border border-slate-800 bg-slate-900/40 px-4 py-4">
-                <PipelineStatus phase={phase} status={job?.status} />
-              </div>
-
-              {error && (
-                <div role="alert" className="flex items-start gap-2 rounded-xl border border-red-500/50 bg-red-500/10 p-3 text-sm text-red-200">
-                  <AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden />
-                  <span className="break-words">{error}</span>
+          <main className="flex min-h-[60vh] min-w-0 flex-col bg-[#09090B]">
+            <div className="flex min-h-12 shrink-0 flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b border-zinc-800/80 bg-[#0D0D0F] px-5 py-2">
+              <PipelineStatus phase={phase} />
+              {doneJob && (
+                <div className="flex items-center gap-2">
+                  <label className="mr-1 inline-flex cursor-pointer items-center gap-2 text-xs text-zinc-300">
+                    <input
+                      type="checkbox"
+                      role="switch"
+                      checked={showBoxes}
+                      onChange={(e) => setShowBoxes(e.target.checked)}
+                      className="peer sr-only"
+                    />
+                    <span className="relative h-4 w-7 shrink-0 rounded-full bg-zinc-700 transition-colors peer-checked:bg-zinc-100 peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-zinc-400 after:absolute after:left-0.5 after:top-0.5 after:size-3 after:rounded-full after:bg-zinc-950 after:transition-transform peer-checked:after:translate-x-3" />
+                    Show detection boxes
+                    <span className="font-mono text-zinc-500 tabular">({doneJob.boxes?.length ?? 0})</span>
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() => downloadAuditReceipt(doneJob)}
+                    className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-zinc-800 bg-zinc-900/80 px-3 text-xs font-medium text-zinc-200 transition-colors hover:border-zinc-700 hover:bg-zinc-800 focus-visible:outline-2 focus-visible:outline-zinc-400"
+                  >
+                    <FileJson className="size-3.5" aria-hidden />
+                    JSON Receipt
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleDownload}
+                    disabled={downloading}
+                    className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-zinc-100 px-3 text-xs font-medium text-zinc-950 transition-colors hover:bg-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-300 disabled:opacity-60"
+                  >
+                    {downloading ? <Loader2 className="size-3.5 animate-spin" aria-hidden /> : <Download className="size-3.5" aria-hidden />}
+                    Download Clean Image
+                  </button>
                 </div>
               )}
+            </div>
 
-              {phase === "quarantined" && <QuarantineAlert audit={job?.audit ?? null} />}
-
-              {phase === "done" && job && previewUrl && <CompareSlider originalUrl={previewUrl} job={job} />}
-
-              {phase !== "done" && phase !== "quarantined" && (
-                <div className="flex min-h-64 flex-1 items-center justify-center overflow-hidden rounded-xl border border-slate-800 bg-slate-900/40">
-                  {previewUrl ? (
-                    <img src={previewUrl} alt="Original upload preview" className={`max-h-[52vh] w-full object-contain ${busy ? "opacity-60" : ""}`} />
-                  ) : (
-                    <p className="px-6 text-center text-sm text-slate-500">
-                      Pick a tool, drop an image, and ZeroLeak will show the before/after here.
-                    </p>
+            <div className="bg-dot-grid relative flex flex-1 flex-col items-center justify-center gap-4 overflow-hidden p-6">
+              {doneJob && previewUrl ? (
+                <>
+                  <CompareSlider originalUrl={previewUrl} job={doneJob} showBoxes={showBoxes} />
+                  <p className="inline-flex items-center gap-2 rounded-full border border-zinc-800 bg-zinc-900/90 px-3.5 py-1 font-mono text-[11px] text-zinc-400">
+                    <span className="size-1.5 rounded-full bg-emerald-400" aria-hidden />
+                    SANITIZED &amp; SAFE
+                    <span className="text-zinc-600">·</span>
+                    {doneJob.audit?.sha256 ? "SHA-256 VERIFIED" : "VERIFIED"}
+                  </p>
+                </>
+              ) : phase === "quarantined" ? (
+                <QuarantineAlert audit={job?.audit ?? null} />
+              ) : phase === "failed" ? (
+                <FailedPanel message={error ?? "Something went wrong."} onRetry={handleSubmit} canRetry={!!mainFile} />
+              ) : previewUrl ? (
+                <div className="flex flex-col items-center gap-3">
+                  <div
+                    className={`relative inline-block max-w-full overflow-hidden rounded-xl border border-zinc-800 bg-black ${
+                      busy ? "scan-overlay" : ""
+                    }`}
+                  >
+                    <img
+                      src={previewUrl}
+                      alt="Original upload preview"
+                      className={`block h-auto max-h-[calc(100vh-200px)] w-auto max-w-full ${busy ? "opacity-70" : ""}`}
+                    />
+                  </div>
+                  <p className="inline-flex items-center gap-2 font-mono text-[11px] text-zinc-400" aria-live="polite">
+                    {busy ? (
+                      <>
+                        <Loader2 className="size-3.5 animate-spin text-sky-400" aria-hidden />
+                        {STAGE_TEXT[phase]}
+                      </>
+                    ) : (
+                      <>
+                        <span className="size-1.5 rounded-full bg-zinc-500" aria-hidden />
+                        Ready · choose a mode and press Sanitize Image
+                      </>
+                    )}
+                  </p>
+                </div>
+              ) : (
+                <DropTarget onFile={handleMainFile} label="Drop an image to inspect and sanitize" className="rounded-2xl">
+                  {(dragging) => (
+                    <div
+                      className={`flex w-[min(28rem,80vw)] flex-col items-center gap-3 rounded-2xl border border-dashed px-8 py-14 text-center transition-colors ${
+                        dragging ? "border-zinc-400 bg-zinc-900/80" : "border-zinc-800 bg-[#0D0D0F]/80 hover:border-zinc-700"
+                      }`}
+                    >
+                      <span className="flex size-11 items-center justify-center rounded-xl border border-zinc-800 bg-zinc-900 text-zinc-300">
+                        <ImagePlus className="size-5" strokeWidth={1.75} aria-hidden />
+                      </span>
+                      <p className="text-sm font-medium text-zinc-100">Drop an image to inspect &amp; sanitize</p>
+                      <p className="font-mono text-[11px] text-zinc-500">Click to browse · JPG, PNG, WebP</p>
+                    </div>
                   )}
-                </div>
+                </DropTarget>
               )}
             </div>
-          </div>
-        )}
-      </main>
+          </main>
+        </div>
+      )}
     </div>
   );
 }
 
-function TabButton({
+function NavButton({
   active,
   onClick,
   icon: Icon,
@@ -200,12 +298,38 @@ function TabButton({
       type="button"
       onClick={onClick}
       aria-current={active ? "page" : undefined}
-      className={`inline-flex items-center gap-1.5 border-b-2 px-3 py-2.5 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-400 ${
-        active ? "border-emerald-400 text-slate-50" : "border-transparent text-slate-400 hover:text-slate-200"
+      className={`inline-flex h-7 items-center gap-1.5 rounded-md px-2.5 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-zinc-400 ${
+        active ? "bg-zinc-800 text-zinc-50" : "text-zinc-400 hover:text-zinc-200"
       }`}
     >
-      <Icon className="size-4" aria-hidden />
-      {children}
+      <Icon className="size-3.5" aria-hidden />
+      <span className="hidden sm:inline">{children}</span>
     </button>
+  );
+}
+
+function FailedPanel({ message, onRetry, canRetry }: { message: string; onRetry: () => void; canRetry: boolean }) {
+  return (
+    <section role="alert" className="w-full max-w-md rounded-xl border border-zinc-800 bg-[#111113] p-5">
+      <div className="flex items-start gap-3">
+        <span className="flex size-9 shrink-0 items-center justify-center rounded-lg border border-red-500/40 text-red-400">
+          <AlertTriangle className="size-4" aria-hidden />
+        </span>
+        <div className="min-w-0 flex-1">
+          <h2 className="text-sm font-semibold text-zinc-50">Sanitization failed</h2>
+          <p className="mt-1 break-words font-mono text-xs leading-relaxed text-zinc-400">{message}</p>
+          {canRetry && (
+            <button
+              type="button"
+              onClick={onRetry}
+              className="mt-4 inline-flex h-8 items-center gap-1.5 rounded-lg border border-zinc-800 bg-zinc-900/80 px-3 text-xs font-medium text-zinc-200 transition-colors hover:bg-zinc-800 focus-visible:outline-2 focus-visible:outline-zinc-400"
+            >
+              <RotateCcw className="size-3.5" aria-hidden />
+              Try Again
+            </button>
+          )}
+        </div>
+      </div>
+    </section>
   );
 }

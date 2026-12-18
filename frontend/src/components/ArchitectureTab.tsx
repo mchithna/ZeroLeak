@@ -1,8 +1,8 @@
 import { useState } from "react";
 import {
-  ArrowRight,
   Brain,
   Check,
+  ChevronRight,
   Cloud,
   Copy,
   Database,
@@ -12,37 +12,40 @@ import {
   Zap,
   type LucideIcon,
 } from "lucide-react";
-import { API_ENDPOINT } from "../api";
+import { API_ENDPOINT, CLOUDFRONT_DOMAIN } from "../api";
 
-interface NodeDef {
+interface FlowNode {
   title: string;
-  subtitle: string;
+  detail: string;
   icon: LucideIcon;
-  tone: "slate" | "sky" | "violet" | "emerald";
 }
 
-const PIPELINE: NodeDef[][] = [
-  [{ title: "S3 Raw", subtitle: "Private · presigned PUT · 1-day expiry", icon: Lock, tone: "slate" }],
-  [{ title: "SQS + DLQ", subtitle: "jobs/ prefix only · 2 retries", icon: Inbox, tone: "sky" }],
-  [{ title: "Lambda Worker", subtitle: "python3.12 · Pillow · 1024 MB", icon: Zap, tone: "sky" }],
+const FLOW: FlowNode[][] = [
+  [{ title: "S3 Raw", detail: "Private · presigned PUT", icon: Lock }],
+  [{ title: "SQS + DLQ", detail: "jobs/ prefix · 2 retries", icon: Inbox }],
+  [{ title: "Lambda Worker", detail: "python3.12 · 1024 MB", icon: Zap }],
   [
-    { title: "Rekognition", subtitle: "Faces · Text · Moderation", icon: Brain, tone: "violet" },
-    { title: "Textract", subtitle: "Document OCR", icon: Brain, tone: "violet" },
-    { title: "Comprehend", subtitle: "PII entities", icon: Brain, tone: "violet" },
+    { title: "Rekognition", detail: "Faces · text · moderation", icon: Brain },
+    { title: "Textract", detail: "Document OCR", icon: Brain },
+    { title: "Comprehend", detail: "PII entities", icon: Brain },
   ],
   [
-    { title: "S3 Clean", subtitle: "EXIF stripped JPEG", icon: HardDrive, tone: "emerald" },
-    { title: "CloudFront OAC", subtitle: "HTTPS delivery", icon: Cloud, tone: "emerald" },
-    { title: "DynamoDB Audit", subtitle: "Job status + receipt", icon: Database, tone: "emerald" },
+    { title: "S3 Clean", detail: "EXIF-stripped JPEG", icon: HardDrive },
+    { title: "CloudFront OAC", detail: "HTTPS delivery", icon: Cloud },
+    { title: "DynamoDB", detail: "Job status & audit", icon: Database },
   ],
 ];
 
-const TONES: Record<NodeDef["tone"], string> = {
-  slate: "border-slate-700 bg-slate-900 text-slate-300",
-  sky: "border-sky-500/40 bg-sky-500/10 text-sky-300",
-  violet: "border-violet-500/40 bg-violet-500/10 text-violet-300",
-  emerald: "border-emerald-500/40 bg-emerald-500/10 text-emerald-300",
-};
+const SERVICES: { name: string; role: string }[] = [
+  { name: "S3", role: "Private raw vault + clean output" },
+  { name: "SQS", role: "Job queue with dead-letter queue" },
+  { name: "Lambda", role: "API handler + sanitizer worker" },
+  { name: "Rekognition", role: "Faces, plates, moderation" },
+  { name: "Textract", role: "Screenshot & document OCR" },
+  { name: "Comprehend", role: "PII entity detection" },
+  { name: "CloudFront", role: "OAC-signed public delivery" },
+  { name: "DynamoDB", role: "Job state, 24h TTL audit" },
+];
 
 export default function ArchitectureTab() {
   const endpoint = API_ENDPOINT || "https://<api-id>.execute-api.ap-south-1.amazonaws.com";
@@ -60,58 +63,79 @@ curl -s -X PUT "<uploadUrl>" \\
 curl -s ${endpoint}/jobs/<jobId>`;
 
   return (
-    <div className="flex flex-col gap-6">
-      <section aria-labelledby="arch-title">
-        <h2 id="arch-title" className="text-base font-semibold text-slate-100">
-          Serverless pipeline
-        </h2>
-        <p className="mt-1 text-sm text-slate-400">
-          Every upload lands in a private vault, is inspected by AWS AI services, and only clean output reaches the CDN.
-        </p>
-
-        <div className="mt-4 flex flex-col items-stretch gap-2 lg:flex-row lg:items-center">
-          {PIPELINE.map((column, ci) => (
-            <div key={ci} className="flex flex-col items-center gap-2 lg:flex-row lg:flex-1">
-              <div className="flex w-full flex-col gap-2">
-                {column.map((node) => (
-                  <ArchNode key={node.title} node={node} />
-                ))}
+    <div className="mx-auto flex max-w-6xl flex-col gap-8 px-6 py-8">
+      <section aria-labelledby="flow-title">
+        <Heading id="flow-title" title="Serverless pipeline" caption="Uploads stay private until AWS AI services clear them for delivery." />
+        <div className="mt-4 flex flex-col items-stretch gap-2 rounded-xl border border-zinc-800/80 bg-[#111113] p-4 lg:flex-row lg:items-center">
+          {FLOW.map((column, ci) => (
+            <div key={ci} className="flex flex-col items-center gap-2 lg:flex-1 lg:flex-row">
+              <div className="flex w-full flex-col gap-1.5">
+                {column.map((node) => {
+                  const Icon = node.icon;
+                  return (
+                    <div key={node.title} className="flex items-center gap-2.5 rounded-lg border border-zinc-800/80 bg-zinc-900/80 px-3 py-2">
+                      <Icon className="size-4 shrink-0 text-zinc-400" strokeWidth={1.75} aria-hidden />
+                      <div className="min-w-0">
+                        <p className="text-xs font-medium text-zinc-100">{node.title}</p>
+                        <p className="truncate font-mono text-[10px] text-zinc-500">{node.detail}</p>
+                      </div>
+                    </div>
+                  );
+                })}
               </div>
-              {ci < PIPELINE.length - 1 && (
-                <ArrowRight className="size-4 shrink-0 rotate-90 text-slate-600 lg:rotate-0" aria-hidden />
+              {ci < FLOW.length - 1 && (
+                <ChevronRight className="size-4 shrink-0 rotate-90 text-zinc-600 lg:rotate-0" aria-hidden />
               )}
             </div>
           ))}
         </div>
       </section>
 
+      <section aria-labelledby="services-title">
+        <Heading
+          id="services-title"
+          title="Live in ap-south-1"
+          caption={CLOUDFRONT_DOMAIN ? `CDN: ${CLOUDFRONT_DOMAIN}` : "Asia Pacific (Mumbai)"}
+        />
+        <dl className="mt-4 grid grid-cols-2 overflow-hidden rounded-xl border border-zinc-800/80 bg-[#111113] md:grid-cols-4">
+          {SERVICES.map((s) => (
+            <div key={s.name} className="border-b border-r border-zinc-800/60 px-4 py-3">
+              <dt className="flex items-center gap-1.5 text-xs font-medium text-zinc-100">
+                <span className="size-1.5 rounded-full bg-emerald-400" aria-hidden />
+                {s.name}
+              </dt>
+              <dd className="mt-0.5 text-[11px] text-zinc-500">{s.role}</dd>
+            </div>
+          ))}
+        </dl>
+      </section>
+
       <section aria-labelledby="curl-title">
-        <div className="mb-2 flex items-center justify-between">
-          <div>
-            <h2 id="curl-title" className="text-base font-semibold text-slate-100">
-              ZeroLeak Privacy-as-a-Service API
-            </h2>
-            <p className="text-sm text-slate-400">Copy, paste, and sanitize from any client.</p>
+        <Heading id="curl-title" title="ZeroLeak Privacy-as-a-Service API" caption="Sanitize from any client in three calls." />
+        <div className="mt-4 overflow-hidden rounded-xl border border-zinc-800/80 bg-[#0D0D0F]">
+          <div className="flex items-center justify-between border-b border-zinc-800/80 px-4 py-2">
+            <span className="flex items-center gap-1.5" aria-hidden>
+              <span className="size-2.5 rounded-full bg-zinc-700" />
+              <span className="size-2.5 rounded-full bg-zinc-700" />
+              <span className="size-2.5 rounded-full bg-zinc-700" />
+              <span className="ml-2 font-mono text-[11px] text-zinc-500">bash</span>
+            </span>
+            <CopyButton text={curl} />
           </div>
-          <CopyButton text={curl} />
+          <pre className="overflow-x-auto p-4 font-mono text-xs leading-relaxed text-zinc-300">{curl}</pre>
         </div>
-        <pre className="overflow-x-auto rounded-xl border border-slate-800 bg-slate-900/80 p-4 font-mono text-xs leading-relaxed text-slate-300">
-          {curl}
-        </pre>
       </section>
     </div>
   );
 }
 
-function ArchNode({ node }: { node: NodeDef }) {
-  const Icon = node.icon;
+function Heading({ id, title, caption }: { id: string; title: string; caption: string }) {
   return (
-    <div className={`flex items-center gap-2.5 rounded-lg border px-3 py-2 ${TONES[node.tone]}`}>
-      <Icon className="size-4 shrink-0" aria-hidden />
-      <div className="min-w-0">
-        <p className="text-xs font-semibold text-slate-100">{node.title}</p>
-        <p className="truncate text-[10px] text-slate-400">{node.subtitle}</p>
-      </div>
+    <div>
+      <h2 id={id} className="text-sm font-semibold text-zinc-100">
+        {title}
+      </h2>
+      <p className="mt-0.5 text-xs text-zinc-500">{caption}</p>
     </div>
   );
 }
@@ -126,7 +150,7 @@ function CopyButton({ text }: { text: string }) {
         setCopied(true);
         setTimeout(() => setCopied(false), 1500);
       }}
-      className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-slate-700 px-3 text-xs font-medium text-slate-200 hover:bg-slate-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-400"
+      className="inline-flex h-7 items-center gap-1.5 rounded-md border border-zinc-800 bg-zinc-900 px-2.5 text-[11px] font-medium text-zinc-300 transition-colors hover:bg-zinc-800 hover:text-zinc-100 focus-visible:outline-2 focus-visible:outline-zinc-400"
     >
       {copied ? <Check className="size-3.5 text-emerald-400" aria-hidden /> : <Copy className="size-3.5" aria-hidden />}
       {copied ? "Copied" : "Copy"}
